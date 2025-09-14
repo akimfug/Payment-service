@@ -1,26 +1,40 @@
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { ConfigService } from '@nestjs/config';
-import { Logger } from '@nestjs/common';
-import { getCorsConfig } from './config';
+import { AppModule } from './app.module'
+import { getCorsConfig, getSwaggerConfig } from './config'
+import { Logger, ValidationPipe } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
+import { NestFactory } from '@nestjs/core'
+import { SwaggerModule } from '@nestjs/swagger'
+import cookieParser from 'cookie-parser'
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+	const app = await NestFactory.create(AppModule)
 
-  const config = app.get(ConfigService);
-  const logger = new Logger(AppModule.name);
+	const config = app.get(ConfigService)
+	const logger = new Logger(AppModule.name)
 
-  app.enableCors(getCorsConfig(config));
+	app.use(cookieParser(config.getOrThrow<string>('COOKIES_SECRET')))
+	app.enableCors(getCorsConfig(config))
+	app.useGlobalPipes(new ValidationPipe())
 
-  const port = config.getOrThrow<number>('HTTP_PORT');
-  
-  try {
-    await app.listen(port);
-    logger.debug(`Server started on port = ${port}`);
-  } catch (e) {
-    logger.error(`Error starting server: ${e.message}`, e.stack);
-    process.exit(1);
-  }
-  
+	const swaggerConfig = getSwaggerConfig()
+	const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+	SwaggerModule.setup('/docs', app, swaggerDocument, {
+		jsonDocumentUrl: '/openapi.json',
+	});
+
+	const port = config.getOrThrow<number>('HTTP_PORT')
+
+	try {
+		await app.listen(port)
+		logger.debug(`Server started on port = ${port}`)
+	} catch (e: unknown) {
+		const error = e as Error
+		logger.error(
+			`Error starting server: ${error.message || 'Unknown error'}`,
+			error.stack
+		)
+		process.exit(1)
+	}
 }
-bootstrap();
+
+void bootstrap()
